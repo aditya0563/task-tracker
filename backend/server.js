@@ -37,6 +37,10 @@ await pool.query(`
   ADD COLUMN IF NOT EXISTS user_id INTEGER REFERENCES users(id) ON DELETE CASCADE
 `);
 
+await pool.query(`
+  CREATE INDEX IF NOT EXISTS idx_tasks_user_id ON tasks (user_id)
+`);
+
 // Token banane ka helper
 const makeToken = (userId) =>
   jwt.sign({ userId }, process.env.JWT_SECRET, { expiresIn: "7d" });
