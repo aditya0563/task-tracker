@@ -1,20 +1,58 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import TaskItem from "./TaskItem.jsx";
+
+const API = import.meta.env.VITE_API_URL;
 
 export default function App() {
   const [tasks, setTasks] = useState([]);
   const [text, setText] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
-  function addTask(event) {
+  // Page khulte hi backend se tasks laao
+  useEffect(() => {
+    fetch(`${API}/tasks`)
+      .then((res) => res.json())
+      .then((data) => setTasks(data))
+      .catch(() => setError("Server se connect nahi ho paaya"))
+      .finally(() => setLoading(false));
+  }, []);
+
+  async function addTask(event) {
     event.preventDefault();
     if (!text.trim()) return;
-    setTasks([...tasks, { id: Date.now(), text: text.trim(), done: false }]);
-    setText("");
+    try {
+      const res = await fetch(`${API}/tasks`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: text.trim() }),
+      });
+      const newTask = await res.json();
+      setTasks([...tasks, newTask]);
+      setText("");
+    } catch {
+      setError("Task add nahi ho paaya");
+    }
   }
 
-  const toggle = (id) =>
-    setTasks(tasks.map((t) => (t.id === id ? { ...t, done: !t.done } : t)));
-  const remove = (id) => setTasks(tasks.filter((t) => t.id !== id));
+  async function toggle(id) {
+    try {
+      const res = await fetch(`${API}/tasks/${id}`, { method: "PATCH" });
+      const updated = await res.json();
+      setTasks(tasks.map((t) => (t.id === id ? updated : t)));
+    } catch {
+      setError("Update nahi ho paaya");
+    }
+  }
+
+  async function remove(id) {
+    try {
+      await fetch(`${API}/tasks/${id}`, { method: "DELETE" });
+      setTasks(tasks.filter((t) => t.id !== id));
+    } catch {
+      setError("Delete nahi ho paaya");
+    }
+  }
 
   return (
     <main className="mx-auto mt-6 max-w-md rounded-xl bg-white p-6 text-slate-800 shadow-lg">
@@ -33,6 +71,14 @@ export default function App() {
           Add
         </button>
       </form>
+
+      {error && <p className="mt-3 text-red-600">{error}</p>}
+      {loading && (
+        <p className="mt-3 text-slate-500">
+          Loading... (server so raha ho to ek minute lag sakta hai)
+        </p>
+      )}
+
       <ul className="mt-4">
         {tasks.map((t) => (
           <TaskItem
