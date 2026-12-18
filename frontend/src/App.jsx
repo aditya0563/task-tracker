@@ -1,30 +1,61 @@
 import { useState, useEffect } from "react";
 import TaskItem from "./TaskItem.jsx";
+import Login from "./Login.jsx";
 
 const API = import.meta.env.VITE_API_URL;
 
 export default function App() {
+  const [token, setToken] = useState(() => localStorage.getItem("token"));
   const [tasks, setTasks] = useState([]);
   const [text, setText] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  // Page khulte hi backend se tasks laao
+  function login(newToken) {
+    localStorage.setItem("token", newToken);
+    setError("");
+    setToken(newToken);
+  }
+
+  function logout() {
+    localStorage.removeItem("token");
+    setTasks([]);
+    setToken(null);
+  }
+
+  // Har request mein token jodta hai; 401 aaye to logout
+  async function api(path, options = {}) {
+    const res = await fetch(`${API}${path}`, {
+      ...options,
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+    });
+    if (res.status === 401) {
+      logout();
+      throw new Error("unauthorized");
+    }
+    return res;
+  }
+
+  // Login hote hi (ya page khulte hi) tasks laao
   useEffect(() => {
-    fetch(`${API}/tasks`)
+    if (!token) return;
+    setLoading(true);
+    api("/tasks")
       .then((res) => res.json())
       .then((data) => setTasks(data))
       .catch(() => setError("Server se connect nahi ho paaya"))
       .finally(() => setLoading(false));
-  }, []);
+  }, [token]);
 
   async function addTask(event) {
     event.preventDefault();
     if (!text.trim()) return;
     try {
-      const res = await fetch(`${API}/tasks`, {
+      const res = await api("/tasks", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text: text.trim() }),
       });
       const newTask = await res.json();
@@ -37,7 +68,7 @@ export default function App() {
 
   async function toggle(id) {
     try {
-      const res = await fetch(`${API}/tasks/${id}`, { method: "PATCH" });
+      const res = await api(`/tasks/${id}`, { method: "PATCH" });
       const updated = await res.json();
       setTasks(tasks.map((t) => (t.id === id ? updated : t)));
     } catch {
@@ -47,16 +78,28 @@ export default function App() {
 
   async function remove(id) {
     try {
-      await fetch(`${API}/tasks/${id}`, { method: "DELETE" });
+      await api(`/tasks/${id}`, { method: "DELETE" });
       setTasks(tasks.filter((t) => t.id !== id));
     } catch {
       setError("Delete nahi ho paaya");
     }
   }
 
+  if (!token) return <Login onLogin={login} />;
+
   return (
     <main className="mx-auto mt-6 max-w-md rounded-xl bg-white p-6 text-slate-800 shadow-lg">
-      <h1 className="mb-4 text-3xl font-bold">My Tasks</h1>
+      <div className="mb-4 flex items-center justify-between">
+        <h1 className="text-3xl font-bold">My Tasks</h1>
+        <button
+          type="button"
+          onClick={logout}
+          className="text-sm text-slate-500 underline"
+        >
+          Logout
+        </button>
+      </div>
+
       <form onSubmit={addTask} className="flex gap-2">
         <input
           className="min-w-0 flex-1 rounded-lg border border-slate-300 p-2"
